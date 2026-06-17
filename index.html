@@ -204,13 +204,13 @@ function renderDemoTasks(){
       <div style="position:relative;flex:0 0 38%;min-width:0;">
         <input id="demoLoc${i}" placeholder="場所/フロア" value="${esc(r.loc)}" autocomplete="off"
           style="width:100%;background:var(--surface2);border:1.5px solid var(--border);border-radius:8px;color:var(--text);font-family:inherit;font-size:14px;padding:9px 10px;outline:none;"
-          oninput="onDemoInput(${i},'loc',this.value)" onfocus="showSug(${i},'loc')" onblur="hideSug(${i},'loc')">
+          oninput="onDemoInput(${i},'loc',this.value)" onfocus="showSug(${i},'loc')" onblur="onBlurDemo(${i},'loc')">
         <div id="demoLocSug${i}" style="display:none;position:absolute;top:calc(100% + 2px);left:0;right:0;z-index:30;background:var(--surface2);border:1.5px solid var(--accent);border-radius:8px;max-height:200px;overflow-y:auto;box-shadow:0 8px 20px rgba(0,0,0,.45);"></div>
       </div>
       <div style="position:relative;flex:1;min-width:0;">
         <input id="demoTask${i}" placeholder="作業内容" value="${esc(r.task)}" autocomplete="off"
           style="width:100%;background:var(--surface2);border:1.5px solid var(--border);border-radius:8px;color:var(--text);font-family:inherit;font-size:14px;padding:9px 10px;outline:none;"
-          oninput="onDemoInput(${i},'task',this.value)" onfocus="showSug(${i},'task')" onblur="hideSug(${i},'task')">
+          oninput="onDemoInput(${i},'task',this.value)" onfocus="showSug(${i},'task')" onblur="onBlurDemo(${i},'task')">
         <div id="demoTaskSug${i}" style="display:none;position:absolute;top:calc(100% + 2px);left:0;right:0;z-index:30;background:var(--surface2);border:1.5px solid var(--accent);border-radius:8px;max-height:200px;overflow-y:auto;box-shadow:0 8px 20px rgba(0,0,0,.45);"></div>
       </div>
       <button onclick="delDemoTask(${i})" ${demoRows.length<=1?'disabled':''}
@@ -243,6 +243,25 @@ function showSug(i,kind){
 }
 function hideSug(i,kind){
   setTimeout(()=>{ const b=document.getElementById(sugBoxId(i,kind)); if(b) b.style.display='none'; }, 150);
+}
+// 候補に無い入力を確定時に自動追加
+const HIST_GENRE = '🆕 履歴';
+function onBlurDemo(i,kind){
+  setTimeout(()=>{
+    const b=document.getElementById(sugBoxId(i,kind)); if(b) b.style.display='none';
+    if(!demoRows[i]) return;
+    const v=(demoRows[i][kind]||'').trim();
+    if(!v) return;
+    if(kind==='loc'){
+      if(locCandidates().includes(v)) return;
+      locs.push(v); saveLocs(); renderLocs();
+    }else{
+      if(taskCandidates().includes(v)) return;
+      let g=presets.find(x=>x.genre===HIST_GENRE);
+      if(!g){ g={genre:HIST_GENRE, tasks:[]}; presets.push(g); }
+      g.tasks.push(v); save(); render();
+    }
+  }, 150);
 }
 function pickSug(i,kind,v){
   demoRows[i][kind] = v;
