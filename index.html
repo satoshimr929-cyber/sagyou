@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>作業内容リスト作成フォーム</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#0f1117;--surface:#1a1d27;--surface2:#22263a;--border:#2e3352;--accent:#4f7cff;--accent2:#00d4aa;--warn:#ff6b6b;--text:#e8eaf6;--text-muted:#7b82b0;}
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:'Noto Sans JP',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;padding:20px 14px 80px;}
+  .wrap{max-width:700px;margin:0 auto;}
+  .header{text-align:center;margin-bottom:18px;}
+  .header h1{font-size:22px;font-weight:700;letter-spacing:.06em;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:6px;}
+  .header p{color:var(--text-muted);font-size:12px;line-height:1.6;}
+  .toolbar{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;}
+  .btn{font-family:inherit;font-size:13px;font-weight:700;border-radius:9px;padding:11px 14px;cursor:pointer;border:1.5px solid var(--border);background:var(--surface2);color:var(--text);}
+  .btn-primary{background:var(--accent);border-color:var(--accent);color:#fff;flex:1;}
+  .btn-accent{background:var(--accent2);border-color:var(--accent2);color:#06221c;}
+  .btn:active{transform:scale(.98);}
+  .genre-card{background:var(--surface);border:1.5px solid var(--border);border-radius:12px;padding:12px 12px 14px;margin-bottom:14px;}
+  .genre-top{display:flex;align-items:center;gap:6px;margin-bottom:10px;}
+  .genre-name{flex:1;min-width:0;background:var(--surface2);border:1.5px solid var(--accent);border-radius:8px;color:var(--text);font-family:inherit;font-size:15px;font-weight:700;padding:9px 12px;outline:none;}
+  .icon-btn{flex:0 0 auto;width:34px;height:34px;border-radius:8px;border:1.5px solid var(--border);background:var(--surface2);color:var(--text-muted);font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;}
+  .icon-btn.del{color:var(--warn);}
+  .icon-btn:disabled{opacity:.3;cursor:default;}
+  .task-row{display:flex;align-items:center;gap:6px;margin-bottom:7px;}
+  .task-name{flex:1;min-width:0;background:var(--surface2);border:1.5px solid var(--border);border-radius:8px;color:var(--text);font-family:inherit;font-size:14px;padding:8px 11px;outline:none;}
+  .task-name:focus,.genre-name:focus{border-color:var(--accent2);}
+  .add-task{width:100%;margin-top:4px;padding:9px;border-radius:8px;border:1.5px dashed var(--border);background:transparent;color:var(--accent2);font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;}
+  .out-section{margin-top:8px;background:var(--surface);border:1.5px solid var(--border);border-radius:12px;padding:14px;}
+  .out-title{font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--text-muted);text-transform:uppercase;margin-bottom:8px;border-left:3px solid var(--accent2);padding-left:9px;}
+  .out-note{font-size:12px;color:var(--text-muted);line-height:1.6;margin-bottom:10px;}
+  #output{width:100%;height:160px;background:var(--bg);border:1.5px solid var(--border);border-radius:8px;color:var(--text-muted);font-family:'JetBrains Mono',monospace;font-size:12px;padding:10px;outline:none;resize:vertical;}
+  .count{font-size:12px;color:var(--accent2);font-weight:700;text-align:center;margin-bottom:14px;}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:var(--surface2);border:1.5px solid var(--accent2);color:var(--text);padding:11px 18px;border-radius:10px;font-size:13px;font-weight:700;opacity:0;pointer-events:none;transition:all .25s;z-index:50;}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <h1>作業内容リスト作成</h1>
+    <p>ジャンルと作業内容を編集して、完成したら下のJSONをコピーして渡してください。<br>入力内容は自動保存されます。</p>
+  </div>
+
+  <!-- 🧪 動作確認用デモ（本体に実装予定の「作業内容」入力欄のプレビュー） -->
+  <div style="background:var(--surface);border:1.5px solid var(--accent2);border-radius:12px;padding:12px 12px 14px;margin-bottom:16px;">
+    <div style="font-size:13px;font-weight:700;color:var(--accent2);margin-bottom:4px;">🧪 作業内容プレビュー（本体での入力イメージ）</div>
+    <div style="font-size:11px;color:var(--text-muted);line-height:1.6;margin-bottom:10px;">下のジャンル編集で作った作業内容が候補に出ます。複数欄に分けて入力すると「、」で連結して保存されます。</div>
+    <div id="demoTasks"></div>
+    <div style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--border);font-size:12px;color:var(--text-muted);">保存される文字列：<span id="demoJoined" style="color:var(--text);font-weight:700;">―</span></div>
+  </div>
+  <datalist id="demo-task-list"></datalist>
+
+  <div class="toolbar">
+    <button class="btn btn-primary" onclick="addGenre()">＋ ジャンルを追加</button>
+    <button class="btn" onclick="resetBase()" title="提案リストに戻す">↺ 初期に戻す</button>
+  </div>
+
+  <div class="count" id="count"></div>
+  <div id="genres"></div>
+
+  <div class="out-section">
+    <div class="out-title">📋 受け渡し用データ（JSON）</div>
+    <div class="out-note">この内容をそのままコピーして渡すと、本体アプリに組み込みます。</div>
+    <textarea id="output" readonly></textarea>
+    <button class="btn btn-accent" style="width:100%;margin-top:10px;" onclick="copyOutput()">コピーする</button>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const STORE_KEY = 'task_list_builder_v1';
+const BASE = [
+  {genre:'配管',     tasks:['電線管配管','PF管配管','CD管配管','ケーブルラック設置','ボックス取付']},
+  {genre:'配線',     tasks:['ケーブル敷設','入線','結線','端末処理']},
+  {genre:'器具付け', tasks:['照明器具取付','コンセント取付','スイッチ取付','分電盤取付']},
+  {genre:'盤工事',   tasks:['盤据付','盤内結線','端子台結線']},
+  {genre:'接地',     tasks:['アース工事','接地極埋設']},
+  {genre:'試験・検査',tasks:['絶縁抵抗測定','導通試験','通電試験']},
+  {genre:'撤去',     tasks:['既設撤去','仮設撤去']},
+  {genre:'仮設',     tasks:['仮設電源設置','仮設照明']},
+  {genre:'その他',   tasks:['墨出し','材料搬入','打合せ','片付け','安全作業']},
+];
+
+let presets = load();
+let focusTarget = null; // 再描画後にフォーカスする要素id
+
+function load(){
+  try{ const s=JSON.parse(localStorage.getItem(STORE_KEY)); if(Array.isArray(s)) return s; }catch(e){}
+  return JSON.parse(JSON.stringify(BASE));
+}
+function save(){ try{ localStorage.setItem(STORE_KEY, JSON.stringify(presets)); }catch(e){} }
+
+function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+function render(){
+  const c = document.getElementById('genres');
+  c.innerHTML = '';
+  presets.forEach((g,gi)=>{
+    const card = document.createElement('div');
+    card.className = 'genre-card';
+    let tasksHtml = '';
+    g.tasks.forEach((t,ti)=>{
+      tasksHtml += `
+        <div class="task-row">
+          <input class="task-name" id="g${gi}t${ti}" value="${esc(t)}"
+            oninput="onTaskInput(${gi},${ti},this.value)"
+            onkeydown="if(event.key==='Enter'){event.preventDefault();addTask(${gi});}">
+          <button class="icon-btn" onclick="moveTask(${gi},${ti},-1)" ${ti===0?'disabled':''}>▲</button>
+          <button class="icon-btn" onclick="moveTask(${gi},${ti},1)" ${ti===g.tasks.length-1?'disabled':''}>▼</button>
+          <button class="icon-btn del" onclick="deleteTask(${gi},${ti})">×</button>
+        </div>`;
+    });
+    card.innerHTML = `
+      <div class="genre-top">
+        <input class="genre-name" id="g${gi}name" value="${esc(g.genre)}"
+          placeholder="ジャンル名" oninput="onGenreInput(${gi},this.value)">
+        <button class="icon-btn" onclick="moveGenre(${gi},-1)" ${gi===0?'disabled':''}>▲</button>
+        <button class="icon-btn" onclick="moveGenre(${gi},1)" ${gi===presets.length-1?'disabled':''}>▼</button>
+        <button class="icon-btn del" onclick="deleteGenre(${gi})">🗑</button>
+      </div>
+      ${tasksHtml}
+      <button class="add-task" onclick="addTask(${gi})">＋ 作業内容を追加</button>`;
+    c.appendChild(card);
+  });
+  updateOutput();
+  updateCount();
+  if(focusTarget){ const el=document.getElementById(focusTarget); if(el){ el.focus(); } focusTarget=null; }
+}
+
+function updateOutput(){
+  // 空項目を除いた整形版を出力
+  const clean = presets
+    .map(g=>({genre:(g.genre||'').trim(), tasks:(g.tasks||[]).map(t=>(t||'').trim()).filter(Boolean)}))
+    .filter(g=>g.genre || g.tasks.length);
+  document.getElementById('output').value = JSON.stringify(clean, null, 2);
+  rebuildDemoDatalist();
+}
+
+// ── 🧪 デモ：作業内容プレビュー欄 ──
+let demoTasks = [''];
+function rebuildDemoDatalist(){
+  const seen = new Set(), opts = [];
+  presets.forEach(g => (g.tasks||[]).forEach(t => {
+    const v = (t||'').trim();
+    if(v && !seen.has(v)){ seen.add(v); opts.push(v); }
+  }));
+  const dl = document.getElementById('demo-task-list');
+  if(dl) dl.innerHTML = opts.map(v=>`<option value="${esc(v)}">`).join('');
+}
+function renderDemoTasks(){
+  const c = document.getElementById('demoTasks');
+  if(!c) return;
+  c.innerHTML = '';
+  demoTasks.forEach((v,i)=>{
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:6px;margin-bottom:6px;';
+    row.innerHTML = `
+      <input list="demo-task-list" placeholder="作業内容" value="${esc(v)}"
+        style="flex:1;min-width:0;background:var(--surface2);border:1.5px solid var(--border);border-radius:8px;color:var(--text);font-family:inherit;font-size:14px;padding:9px 12px;outline:none;"
+        oninput="onDemoInput(${i},this.value)">
+      <button onclick="delDemoTask(${i})" ${demoTasks.length<=1?'disabled':''}
+        style="flex:0 0 auto;width:38px;border-radius:8px;border:1.5px solid var(--border);background:transparent;color:var(--warn);font-size:18px;font-weight:700;cursor:pointer;${demoTasks.length<=1?'opacity:.3;':''}">×</button>`;
+    c.appendChild(row);
+  });
+  const add = document.createElement('button');
+  add.textContent = '＋ 欄を追加';
+  add.style.cssText = 'margin-top:2px;width:100%;background:transparent;border:1.5px dashed var(--border);color:var(--accent);border-radius:8px;padding:9px 12px;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;';
+  add.onclick = addDemoTask;
+  c.appendChild(add);
+  updateDemoPreview();
+}
+function onDemoInput(i,val){ demoTasks[i] = val; updateDemoPreview(); }
+function addDemoTask(){ demoTasks.push(''); renderDemoTasks(); }
+function delDemoTask(i){ if(demoTasks.length<=1) return; demoTasks.splice(i,1); renderDemoTasks(); }
+function updateDemoPreview(){
+  const joined = demoTasks.map(t=>(t||'').trim()).filter(Boolean).join('、');
+  const el = document.getElementById('demoJoined');
+  if(el) el.textContent = joined || '―';
+}
+function updateCount(){
+  const gc = presets.length;
+  const tc = presets.reduce((s,g)=>s+g.tasks.length,0);
+  document.getElementById('count').textContent = `ジャンル ${gc}件 ・ 作業内容 ${tc}件`;
+}
+
+// 入力（再描画せず値だけ更新＝フォーカス維持）
+function onGenreInput(gi,val){ presets[gi].genre=val; save(); updateOutput(); }
+function onTaskInput(gi,ti,val){ presets[gi].tasks[ti]=val; save(); updateOutput(); }
+
+// 構造変更（再描画あり）
+function addGenre(){
+  presets.push({genre:'',tasks:['']});
+  focusTarget = `g${presets.length-1}name`;
+  save(); render();
+}
+function deleteGenre(gi){
+  if(!confirm(`「${presets[gi].genre||'(無題)'}」を削除しますか？`)) return;
+  presets.splice(gi,1); save(); render();
+}
+function moveGenre(gi,dir){
+  const ni=gi+dir; if(ni<0||ni>=presets.length) return;
+  [presets[gi],presets[ni]]=[presets[ni],presets[gi]]; save(); render();
+}
+function addTask(gi){
+  presets[gi].tasks.push('');
+  focusTarget = `g${gi}t${presets[gi].tasks.length-1}`;
+  save(); render();
+}
+function deleteTask(gi,ti){
+  presets[gi].tasks.splice(ti,1); save(); render();
+}
+function moveTask(gi,ti,dir){
+  const arr=presets[gi].tasks, ni=ti+dir; if(ni<0||ni>=arr.length) return;
+  [arr[ti],arr[ni]]=[arr[ni],arr[ti]]; save(); render();
+}
+function resetBase(){
+  if(!confirm('提案リストの内容に戻します。今の編集は消えますがよろしいですか？')) return;
+  presets = JSON.parse(JSON.stringify(BASE)); save(); render();
+}
+
+function showToast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.classList.add('show');
+  clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),2000);
+}
+async function copyOutput(){
+  const text = document.getElementById('output').value;
+  try{
+    await navigator.clipboard.writeText(text);
+    showToast('✅ コピーしました');
+  }catch(e){
+    const ta=document.getElementById('output');
+    ta.removeAttribute('readonly'); ta.focus(); ta.select();
+    try{ document.execCommand('copy'); showToast('✅ コピーしました'); }
+    catch(e2){ showToast('⚠️ 手動で選択してコピーしてください'); }
+    ta.setAttribute('readonly','');
+  }
+}
+
+render();
+renderDemoTasks();
+</script>
+</body>
+</html>
