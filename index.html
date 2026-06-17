@@ -51,7 +51,6 @@
     <div id="demoTasks"></div>
     <div style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--border);font-size:12px;color:var(--text-muted);">保存される文字列：<span id="demoJoined" style="color:var(--text);font-weight:700;">―</span></div>
   </div>
-  <datalist id="demo-task-list"></datalist>
 
   <div class="toolbar">
     <button class="btn btn-primary" onclick="addGenre()">＋ ジャンルを追加</button>
@@ -73,15 +72,17 @@
 <script>
 const STORE_KEY = 'task_list_builder_v1';
 const BASE = [
-  {genre:'配管',     tasks:['電線管配管','PF管配管','CD管配管','ケーブルラック設置','ボックス取付']},
-  {genre:'配線',     tasks:['ケーブル敷設','入線','結線','端末処理']},
-  {genre:'器具付け', tasks:['照明器具取付','コンセント取付','スイッチ取付','分電盤取付']},
-  {genre:'盤工事',   tasks:['盤据付','盤内結線','端子台結線']},
+  {genre:'配管',     tasks:['電線管配管','ケーブルラック設置','ボックス取付']},
+  {genre:'配線',     tasks:['ケーブル敷設','入線','結線','端末処理','共用部配線','強電配線','弱電配線','ユニットケーブル配線','幹線敷設']},
+  {genre:'器具付け', tasks:['照明器具取付','分電盤取付','配線器具取付']},
+  {genre:'盤工事',   tasks:['盤据付','盤内結線','端子台結線','引込盤据付','共用盤据付','MDF据付']},
   {genre:'接地',     tasks:['アース工事','接地極埋設']},
-  {genre:'試験・検査',tasks:['絶縁抵抗測定','導通試験','通電試験']},
+  {genre:'試験・検査',tasks:['絶縁抵抗測定','導通試験','通電試験','点灯試験']},
   {genre:'撤去',     tasks:['既設撤去','仮設撤去']},
-  {genre:'仮設',     tasks:['仮設電源設置','仮設照明']},
+  {genre:'仮設',     tasks:['仮設盤設置','仮設照明','プレハブ仮設']},
   {genre:'その他',   tasks:['墨出し','材料搬入','打合せ','片付け','安全作業']},
+  {genre:'躯体工事', tasks:['BOX建込','スラブ配管','スラブ墨出し','梁スリーブ取付']},
+  {genre:'外構工事', tasks:['埋設配管','ハンドホール据付']},
 ];
 
 let presets = load();
@@ -136,19 +137,17 @@ function updateOutput(){
     .map(g=>({genre:(g.genre||'').trim(), tasks:(g.tasks||[]).map(t=>(t||'').trim()).filter(Boolean)}))
     .filter(g=>g.genre || g.tasks.length);
   document.getElementById('output').value = JSON.stringify(clean, null, 2);
-  rebuildDemoDatalist();
 }
 
-// ── 🧪 デモ：作業内容プレビュー欄 ──
+// ── 🧪 デモ：作業内容プレビュー欄（自前サジェスト：iOS Safari対応） ──
 let demoTasks = [''];
-function rebuildDemoDatalist(){
-  const seen = new Set(), opts = [];
+function demoCandidates(){
+  const seen = new Set(), arr = [];
   presets.forEach(g => (g.tasks||[]).forEach(t => {
     const v = (t||'').trim();
-    if(v && !seen.has(v)){ seen.add(v); opts.push(v); }
+    if(v && !seen.has(v)){ seen.add(v); arr.push(v); }
   }));
-  const dl = document.getElementById('demo-task-list');
-  if(dl) dl.innerHTML = opts.map(v=>`<option value="${esc(v)}">`).join('');
+  return arr;
 }
 function renderDemoTasks(){
   const c = document.getElementById('demoTasks');
@@ -158,9 +157,12 @@ function renderDemoTasks(){
     const row = document.createElement('div');
     row.style.cssText = 'display:flex;gap:6px;margin-bottom:6px;';
     row.innerHTML = `
-      <input list="demo-task-list" placeholder="作業内容" value="${esc(v)}"
-        style="flex:1;min-width:0;background:var(--surface2);border:1.5px solid var(--border);border-radius:8px;color:var(--text);font-family:inherit;font-size:14px;padding:9px 12px;outline:none;"
-        oninput="onDemoInput(${i},this.value)">
+      <div style="position:relative;flex:1;min-width:0;">
+        <input id="demoInp${i}" placeholder="作業内容" value="${esc(v)}" autocomplete="off"
+          style="width:100%;background:var(--surface2);border:1.5px solid var(--border);border-radius:8px;color:var(--text);font-family:inherit;font-size:14px;padding:9px 12px;outline:none;"
+          oninput="onDemoInput(${i},this.value)" onfocus="showDemoSug(${i})" onblur="hideDemoSug(${i})">
+        <div id="demoSug${i}" style="display:none;position:absolute;top:calc(100% + 2px);left:0;right:0;z-index:30;background:var(--surface2);border:1.5px solid var(--accent);border-radius:8px;max-height:200px;overflow-y:auto;box-shadow:0 8px 20px rgba(0,0,0,.45);"></div>
+      </div>
       <button onclick="delDemoTask(${i})" ${demoTasks.length<=1?'disabled':''}
         style="flex:0 0 auto;width:38px;border-radius:8px;border:1.5px solid var(--border);background:transparent;color:var(--warn);font-size:18px;font-weight:700;cursor:pointer;${demoTasks.length<=1?'opacity:.3;':''}">×</button>`;
     c.appendChild(row);
@@ -172,7 +174,34 @@ function renderDemoTasks(){
   c.appendChild(add);
   updateDemoPreview();
 }
-function onDemoInput(i,val){ demoTasks[i] = val; updateDemoPreview(); }
+function showDemoSug(i){
+  const box = document.getElementById('demoSug'+i);
+  if(!box) return;
+  const q = (demoTasks[i]||'').trim().toLowerCase();
+  let list = demoCandidates();
+  if(q) list = list.filter(v => v.toLowerCase().includes(q));
+  if(!list.length){ box.style.display='none'; return; }
+  box.innerHTML = list.map(v =>
+    `<div data-v="${esc(v)}" style="padding:11px 12px;font-size:14px;color:var(--text);cursor:pointer;border-bottom:1px solid var(--border);">${esc(v)}</div>`
+  ).join('');
+  // タップ確定（mousedownでblur前に処理＝iOS/Android/PC共通で確実に入力）
+  Array.from(box.children).forEach(el => {
+    el.addEventListener('mousedown', e => { e.preventDefault(); pickDemo(i, el.dataset.v); });
+  });
+  box.style.display = 'block';
+}
+function hideDemoSug(i){
+  setTimeout(()=>{ const b=document.getElementById('demoSug'+i); if(b) b.style.display='none'; }, 150);
+}
+function pickDemo(i,v){
+  demoTasks[i] = v;
+  const inp = document.getElementById('demoInp'+i);
+  if(inp) inp.value = v;
+  const b = document.getElementById('demoSug'+i);
+  if(b) b.style.display = 'none';
+  updateDemoPreview();
+}
+function onDemoInput(i,val){ demoTasks[i] = val; showDemoSug(i); updateDemoPreview(); }
 function addDemoTask(){ demoTasks.push(''); renderDemoTasks(); }
 function delDemoTask(i){ if(demoTasks.length<=1) return; demoTasks.splice(i,1); renderDemoTasks(); }
 function updateDemoPreview(){
