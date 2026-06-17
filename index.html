@@ -47,9 +47,15 @@
   <!-- 🧪 動作確認用デモ（本体に実装予定の「作業内容」入力欄のプレビュー） -->
   <div style="background:var(--surface);border:1.5px solid var(--accent2);border-radius:12px;padding:12px 12px 14px;margin-bottom:16px;">
     <div style="font-size:13px;font-weight:700;color:var(--accent2);margin-bottom:4px;">🧪 作業内容プレビュー（本体での入力イメージ）</div>
-    <div style="font-size:11px;color:var(--text-muted);line-height:1.6;margin-bottom:10px;">下のジャンル編集で作った作業内容が候補に出ます。複数欄に分けて入力すると「、」で連結して保存されます。</div>
+    <div style="font-size:11px;color:var(--text-muted);line-height:1.6;margin-bottom:10px;">場所/フロア＋作業内容を選ぶと「2F配線」のように連結。複数行は「、」で連結して保存されます。</div>
     <div id="demoTasks"></div>
     <div style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--border);font-size:12px;color:var(--text-muted);">保存される文字列：<span id="demoJoined" style="color:var(--text);font-weight:700;">―</span></div>
+  </div>
+
+  <!-- 📍 場所/フロア リスト（編集可・本体にも実装予定） -->
+  <div style="background:var(--surface);border:1.5px solid var(--border);border-radius:12px;padding:12px;margin-bottom:16px;">
+    <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:8px;">📍 場所/フロア リスト（編集可）</div>
+    <div id="locList" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
   </div>
 
   <div class="toolbar">
@@ -70,7 +76,7 @@
 <div class="toast" id="toast"></div>
 
 <script>
-const STORE_KEY = 'task_list_builder_v1';
+const STORE_KEY = 'task_list_builder_v2';
 const BASE = [
   {genre:'配管',     tasks:['電線管配管','ケーブルラック設置','ボックス取付']},
   {genre:'配線',     tasks:['ケーブル敷設','入線','結線','端末処理','共用部配線','強電配線','弱電配線','ユニットケーブル配線','幹線敷設']},
@@ -139,73 +145,120 @@ function updateOutput(){
   document.getElementById('output').value = JSON.stringify(clean, null, 2);
 }
 
-// ── 🧪 デモ：作業内容プレビュー欄（自前サジェスト：iOS Safari対応） ──
-let demoTasks = [''];
-function demoCandidates(){
-  const seen = new Set(), arr = [];
+// ── 🧪 デモ：場所/フロア＋作業内容（自前サジェスト：iOS Safari対応） ──
+const LOC_KEY = 'loc_list_builder_v1';
+const LOC_BASE = ['B2F','B1F','1F','2F','3F','4F','5F','RF','屋上','PH','ピット','EPS','PS','電気室','機械室','受変電室','MDF室','IDF室','共用部','廊下','階段室','外構','屋外','駐車場'];
+let locs = loadLocs();
+let demoRows = [{loc:'', task:''}];
+
+function loadLocs(){
+  try{ const s=JSON.parse(localStorage.getItem(LOC_KEY)); if(Array.isArray(s)) return s; }catch(e){}
+  return JSON.parse(JSON.stringify(LOC_BASE));
+}
+function saveLocs(){ try{ localStorage.setItem(LOC_KEY, JSON.stringify(locs)); }catch(e){} }
+function locCandidates(){
+  const seen=new Set(), arr=[];
+  locs.forEach(t=>{ const v=(t||'').trim(); if(v&&!seen.has(v)){ seen.add(v); arr.push(v); } });
+  return arr;
+}
+function taskCandidates(){
+  const seen=new Set(), arr=[];
   presets.forEach(g => (g.tasks||[]).forEach(t => {
-    const v = (t||'').trim();
-    if(v && !seen.has(v)){ seen.add(v); arr.push(v); }
+    const v=(t||'').trim(); if(v&&!seen.has(v)){ seen.add(v); arr.push(v); }
   }));
   return arr;
 }
+
+// 場所/フロア リスト編集
+function renderLocs(){
+  const c=document.getElementById('locList'); if(!c) return;
+  c.innerHTML='';
+  locs.forEach((v,i)=>{
+    const pill=document.createElement('div');
+    pill.style.cssText='display:inline-flex;align-items:center;background:var(--surface2);border:1.5px solid var(--border);border-radius:8px;';
+    pill.innerHTML=`
+      <input value="${esc(v)}" placeholder="場所" oninput="onLocInput(${i},this.value)"
+        style="width:78px;background:transparent;border:none;color:var(--text);font-family:inherit;font-size:13px;padding:7px 4px 7px 8px;outline:none;">
+      <button onclick="delLoc(${i})" style="width:26px;height:30px;border:none;background:transparent;color:var(--warn);font-size:15px;font-weight:700;cursor:pointer;">×</button>`;
+    c.appendChild(pill);
+  });
+  const add=document.createElement('button');
+  add.textContent='＋場所';
+  add.style.cssText='background:transparent;border:1.5px dashed var(--border);color:var(--accent);border-radius:8px;padding:7px 12px;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;';
+  add.onclick=addLoc;
+  c.appendChild(add);
+}
+function onLocInput(i,val){ locs[i]=val; saveLocs(); }
+function addLoc(){ locs.push(''); saveLocs(); renderLocs(); }
+function delLoc(i){ locs.splice(i,1); saveLocs(); renderLocs(); }
+
+// プレビュー欄（場所＋作業）
 function renderDemoTasks(){
   const c = document.getElementById('demoTasks');
   if(!c) return;
   c.innerHTML = '';
-  demoTasks.forEach((v,i)=>{
+  demoRows.forEach((r,i)=>{
     const row = document.createElement('div');
-    row.style.cssText = 'display:flex;gap:6px;margin-bottom:6px;';
+    row.style.cssText = 'display:flex;gap:6px;margin-bottom:6px;align-items:flex-start;';
     row.innerHTML = `
-      <div style="position:relative;flex:1;min-width:0;">
-        <input id="demoInp${i}" placeholder="作業内容" value="${esc(v)}" autocomplete="off"
-          style="width:100%;background:var(--surface2);border:1.5px solid var(--border);border-radius:8px;color:var(--text);font-family:inherit;font-size:14px;padding:9px 12px;outline:none;"
-          oninput="onDemoInput(${i},this.value)" onfocus="showDemoSug(${i})" onblur="hideDemoSug(${i})">
-        <div id="demoSug${i}" style="display:none;position:absolute;top:calc(100% + 2px);left:0;right:0;z-index:30;background:var(--surface2);border:1.5px solid var(--accent);border-radius:8px;max-height:200px;overflow-y:auto;box-shadow:0 8px 20px rgba(0,0,0,.45);"></div>
+      <div style="position:relative;flex:0 0 38%;min-width:0;">
+        <input id="demoLoc${i}" placeholder="場所/フロア" value="${esc(r.loc)}" autocomplete="off"
+          style="width:100%;background:var(--surface2);border:1.5px solid var(--border);border-radius:8px;color:var(--text);font-family:inherit;font-size:14px;padding:9px 10px;outline:none;"
+          oninput="onDemoInput(${i},'loc',this.value)" onfocus="showSug(${i},'loc')" onblur="hideSug(${i},'loc')">
+        <div id="demoLocSug${i}" style="display:none;position:absolute;top:calc(100% + 2px);left:0;right:0;z-index:30;background:var(--surface2);border:1.5px solid var(--accent);border-radius:8px;max-height:200px;overflow-y:auto;box-shadow:0 8px 20px rgba(0,0,0,.45);"></div>
       </div>
-      <button onclick="delDemoTask(${i})" ${demoTasks.length<=1?'disabled':''}
-        style="flex:0 0 auto;width:38px;border-radius:8px;border:1.5px solid var(--border);background:transparent;color:var(--warn);font-size:18px;font-weight:700;cursor:pointer;${demoTasks.length<=1?'opacity:.3;':''}">×</button>`;
+      <div style="position:relative;flex:1;min-width:0;">
+        <input id="demoTask${i}" placeholder="作業内容" value="${esc(r.task)}" autocomplete="off"
+          style="width:100%;background:var(--surface2);border:1.5px solid var(--border);border-radius:8px;color:var(--text);font-family:inherit;font-size:14px;padding:9px 10px;outline:none;"
+          oninput="onDemoInput(${i},'task',this.value)" onfocus="showSug(${i},'task')" onblur="hideSug(${i},'task')">
+        <div id="demoTaskSug${i}" style="display:none;position:absolute;top:calc(100% + 2px);left:0;right:0;z-index:30;background:var(--surface2);border:1.5px solid var(--accent);border-radius:8px;max-height:200px;overflow-y:auto;box-shadow:0 8px 20px rgba(0,0,0,.45);"></div>
+      </div>
+      <button onclick="delDemoTask(${i})" ${demoRows.length<=1?'disabled':''}
+        style="flex:0 0 auto;width:36px;height:40px;border-radius:8px;border:1.5px solid var(--border);background:transparent;color:var(--warn);font-size:18px;font-weight:700;cursor:pointer;${demoRows.length<=1?'opacity:.3;':''}">×</button>`;
     c.appendChild(row);
   });
   const add = document.createElement('button');
-  add.textContent = '＋ 欄を追加';
+  add.textContent = '＋ 行を追加';
   add.style.cssText = 'margin-top:2px;width:100%;background:transparent;border:1.5px dashed var(--border);color:var(--accent);border-radius:8px;padding:9px 12px;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;';
   add.onclick = addDemoTask;
   c.appendChild(add);
   updateDemoPreview();
 }
-function showDemoSug(i){
-  const box = document.getElementById('demoSug'+i);
+function sugBoxId(i,kind){ return (kind==='loc'?'demoLocSug':'demoTaskSug')+i; }
+function inpId(i,kind){ return (kind==='loc'?'demoLoc':'demoTask')+i; }
+function showSug(i,kind){
+  const box = document.getElementById(sugBoxId(i,kind));
   if(!box) return;
-  const q = (demoTasks[i]||'').trim().toLowerCase();
-  let list = demoCandidates();
+  const q = (demoRows[i][kind]||'').trim().toLowerCase();
+  let list = (kind==='loc') ? locCandidates() : taskCandidates();
   if(q) list = list.filter(v => v.toLowerCase().includes(q));
   if(!list.length){ box.style.display='none'; return; }
   box.innerHTML = list.map(v =>
     `<div data-v="${esc(v)}" style="padding:11px 12px;font-size:14px;color:var(--text);cursor:pointer;border-bottom:1px solid var(--border);">${esc(v)}</div>`
   ).join('');
-  // タップ確定（mousedownでblur前に処理＝iOS/Android/PC共通で確実に入力）
   Array.from(box.children).forEach(el => {
-    el.addEventListener('mousedown', e => { e.preventDefault(); pickDemo(i, el.dataset.v); });
+    el.addEventListener('mousedown', e => { e.preventDefault(); pickSug(i,kind,el.dataset.v); });
   });
   box.style.display = 'block';
 }
-function hideDemoSug(i){
-  setTimeout(()=>{ const b=document.getElementById('demoSug'+i); if(b) b.style.display='none'; }, 150);
+function hideSug(i,kind){
+  setTimeout(()=>{ const b=document.getElementById(sugBoxId(i,kind)); if(b) b.style.display='none'; }, 150);
 }
-function pickDemo(i,v){
-  demoTasks[i] = v;
-  const inp = document.getElementById('demoInp'+i);
+function pickSug(i,kind,v){
+  demoRows[i][kind] = v;
+  const inp = document.getElementById(inpId(i,kind));
   if(inp) inp.value = v;
-  const b = document.getElementById('demoSug'+i);
+  const b = document.getElementById(sugBoxId(i,kind));
   if(b) b.style.display = 'none';
   updateDemoPreview();
 }
-function onDemoInput(i,val){ demoTasks[i] = val; showDemoSug(i); updateDemoPreview(); }
-function addDemoTask(){ demoTasks.push(''); renderDemoTasks(); }
-function delDemoTask(i){ if(demoTasks.length<=1) return; demoTasks.splice(i,1); renderDemoTasks(); }
+function onDemoInput(i,kind,val){ demoRows[i][kind] = val; showSug(i,kind); updateDemoPreview(); }
+function addDemoTask(){ demoRows.push({loc:'',task:''}); renderDemoTasks(); }
+function delDemoTask(i){ if(demoRows.length<=1) return; demoRows.splice(i,1); renderDemoTasks(); }
 function updateDemoPreview(){
-  const joined = demoTasks.map(t=>(t||'').trim()).filter(Boolean).join('、');
+  const joined = demoRows
+    .map(r => (r.loc||'').trim() + (r.task||'').trim())
+    .filter(Boolean).join('、');
   const el = document.getElementById('demoJoined');
   if(el) el.textContent = joined || '―';
 }
@@ -270,6 +323,7 @@ async function copyOutput(){
 }
 
 render();
+renderLocs();
 renderDemoTasks();
 </script>
 </body>
